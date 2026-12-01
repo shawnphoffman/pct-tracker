@@ -121,7 +121,8 @@ const json = (body, { status = 200, note, live = false } = {}) =>
 	})
 
 export async function GET(request, { params }) {
-	const config = YEARS[params.year]
+	const { year } = await params
+	const config = YEARS[year]
 	if (!config) return json(empty, { status: 404, note: 'unknown-year' })
 
 	// Secret-keyed live preview: a valid key drops the safety delay to zero.
@@ -163,7 +164,7 @@ export async function GET(request, { params }) {
 
 		const kml = await res.text()
 		const geojson = garminKmlToGeoJSON(kml, {
-			properties: { year: Number(params.year) },
+			properties: { year: Number(year) },
 			notAfter: delayHours > 0 ? cutoff : null,
 			maxGapKm: MAX_GAP_KM,
 			// LIVE ONLY: emit per-fix timestamps (hoverable points) + a daily-mileage

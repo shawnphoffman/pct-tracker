@@ -12,4 +12,7 @@ Sentry.init({
 
 	// Setting this option to true will print useful information to the console while you're setting up Sentry.
 	debug: false,
+
+	// Never send the live-preview secret (?live=<GARMIN_LIVE_SECRET>) to Sentry.
+	dataCollection: { urlQueryParams: { deny: ['live'] } },
 })

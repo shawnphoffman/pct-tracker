@@ -22,16 +22,18 @@ function fileFor(year) {
 
 export async function GET(request, { params }) {
 	if (!isDev) return NextResponse.json({ error: 'Editor is available in local dev only.' }, { status: 404 })
-	const file = fileFor(params.year)
-	if (!file) return NextResponse.json({ error: `Unknown year: ${params.year}` }, { status: 404 })
+	const { year } = await params
+	const file = fileFor(year)
+	if (!file) return NextResponse.json({ error: `Unknown year: ${year}` }, { status: 404 })
 	const raw = await fs.readFile(file, 'utf8')
 	return new NextResponse(raw, { headers: { 'content-type': 'application/json' } })
 }
 
 export async function PUT(request, { params }) {
 	if (!isDev) return NextResponse.json({ error: 'Editor is available in local dev only.' }, { status: 403 })
-	const file = fileFor(params.year)
-	if (!file) return NextResponse.json({ error: `Unknown year: ${params.year}` }, { status: 404 })
+	const { year } = await params
+	const file = fileFor(year)
+	if (!file) return NextResponse.json({ error: `Unknown year: ${year}` }, { status: 404 })
 
 	let body
 	try {

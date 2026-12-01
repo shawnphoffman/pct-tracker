@@ -21,10 +21,15 @@ Sentry.init({
 
 	// You can remove this option if you're not planning to use the Sentry Session Replay feature:
 	integrations: [
-		new Sentry.Replay({
+		Sentry.replayIntegration({
 			// Additional Replay configuration goes in here, for example:
 			maskAllText: true,
 			blockAllMedia: true,
 		}),
 	],
+
+	// Never send the live-preview secret (?live=<GARMIN_LIVE_SECRET>) to Sentry.
+	dataCollection: { urlQueryParams: { deny: ['live'] } },
 })
+
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart

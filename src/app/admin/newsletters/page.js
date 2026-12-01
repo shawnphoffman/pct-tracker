@@ -63,9 +63,10 @@ export default function NewsletterAdmin() {
 	const [dirty, setDirty] = useState(false)
 	const [status, setStatus] = useState(IS_DEV ? 'Loading…' : '')
 
-	const load = useCallback(() => {
+	// Fetch only; state updates happen in the async callbacks so this is safe to
+	// call from an effect. `status` already starts as 'Loading…' on first mount.
+	const fetchNewsletters = useCallback(() => {
 		if (!IS_DEV) return
-		setStatus('Loading…')
 		fetch(API)
 			.then(r => (r.ok ? r.json() : Promise.reject(new Error('load failed'))))
 			.then(fc => {
@@ -76,6 +77,13 @@ export default function NewsletterAdmin() {
 			})
 			.catch(() => setStatus('Could not load newsletters.'))
 	}, [])
+
+	// Revert button: show the loading status, then refetch from disk.
+	const load = useCallback(() => {
+		if (!IS_DEV) return
+		setStatus('Loading…')
+		fetchNewsletters()
+	}, [fetchNewsletters])
 
 	// Init map once.
 	useEffect(() => {
@@ -103,8 +111,8 @@ export default function NewsletterAdmin() {
 
 	// Fetch data once the component mounts.
 	useEffect(() => {
-		load()
-	}, [load])
+		fetchNewsletters()
+	}, [fetchNewsletters])
 
 	// Reconcile markers with the features array.
 	useEffect(() => {

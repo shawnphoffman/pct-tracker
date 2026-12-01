@@ -217,11 +217,12 @@ const Home = () => {
 	// Never on the deployed (production) site. process.env.NODE_ENV is inlined by Next.
 	const isLocal = process.env.NODE_ENV !== 'production'
 
-	useEffect(() => {
-		if (showLightbox === false) {
-			setImageOverride(null)
-		}
-	}, [showLightbox])
+	// Closing the lightbox clears any photo picked from the map, so the photo-list
+	// button always opens at the first slide.
+	const setLightboxOpen = useCallback(open => {
+		setShowLightbox(open)
+		if (!open) setImageOverride(null)
+	}, [])
 
 	// Stop the map-dot throb loop on unmount.
 	useEffect(() => () => clearInterval(throbTimer.current), [])
@@ -1168,7 +1169,7 @@ const Home = () => {
 			{showCoolStuffDialog && <CoolStuffDialog open map={map} onClick={() => setShowCoolStuffDialog(false)} />}
 
 			{/* LIGHTBOX */}
-			{showLightbox && <PhotoLightbox isOpen setIsOpen={setShowLightbox} imageOverride={imageOverride} />}
+			{showLightbox && <PhotoLightbox isOpen setIsOpen={setLightboxOpen} imageOverride={imageOverride} />}
 		</div>
 	)
 }

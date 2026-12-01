@@ -1,7 +1,8 @@
 import { ImageResponse } from 'next/og'
 
 // Branded preview image for shared links (auto-wired into OG + Twitter tags).
-export const runtime = 'edge'
+// Runs on the default Node.js runtime (Edge is deprecated in Next 16), which
+// also lets Next prerender it as a static image at build time.
 export const alt = "Madison's PCT Tracker"
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
