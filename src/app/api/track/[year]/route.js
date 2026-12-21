@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
+import { unstable_cache } from 'next/cache'
 
 import { garminKmlToGeoJSON, parseGarminFixes } from '@/lib/garmin'
-import { computePctProgress, summarizeDailySnappedMiles } from '@/lib/pct-progress'
+import { computePctProgress, snapMiles, snapMilesStrict, summarizeDailySnappedMiles } from '@/lib/pct-progress'
 import historyCoverage from '@/data/pct-history-coverage.json'
 import exportCoverage from '@/data/pct-export-coverage.json'
 import gapsData from '@/data/pct-gaps.json'
@@ -59,6 +60,23 @@ const BRIDGE_MAX_MILES = numEnv('PCT_BRIDGE_MAX_MILES', 5) // consecutive fixes 
 // e.g. off-trail at Ebbetts and back on at Carson, isn't a walked straight line).
 const MAX_GAP_KM = numEnv('PCT_MAX_GAP_KM', 5)
 const TOTAL_MILES = numEnv('PCT_TOTAL_MILES', 2662)
+
+// Snapping costs one Tilequery per track vertex, and the answer for a given
+// track + tileset + radius never changes, so the public/delayed path caches the
+// whole snapped-mile list as ONE data-cache entry (keyed on those three; a new
+// fix changes the key). Only mile numbers are stored, never coordinates, and
+// only for the delayed track the public response already serves. The strict
+// snapper throws on any failed lookup, so a Mapbox blip is never cached as
+// "off trail"; we then fall back to the uncached lenient snap for that request.
+// The live path is NOT cached (see GET): nothing derived from a real-time
+// location is persisted.
+const SNAP_REVALIDATE_SECONDS = numEnv('PCT_SNAP_REVALIDATE_SECONDS', 30 * 24 * 3600)
+const cachedSnapMiles = unstable_cache(
+	(coords, tileset, radius) => snapMilesStrict(coords, { token: process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN, tileset, radius }),
+	['pct-snap-miles'],
+	{ revalidate: SNAP_REVALIDATE_SECONDS }
+)
+const snapMilesCached = (coords, opts) => cachedSnapMiles(coords, opts.tileset, opts.radius).catch(() => snapMiles(coords, opts))
 
 // Pre-snapped covered intervals for the static (pre-2026) years, unioned with
 // the live track for lifetime progress. Drop the JSON's `_comment` key.
@@ -191,6 +209,8 @@ export async function GET(request, { params }) {
 				total: TOTAL_MILES,
 				history: HISTORY,
 				gaps: GAPS,
+				// Delayed feed reuses the cached snap; live always snaps fresh.
+				snap: live ? snapMiles : snapMilesCached,
 			})
 		} catch (err) {
 			console.error('PCT progress computation failed', err)

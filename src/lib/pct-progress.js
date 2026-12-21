@@ -45,18 +45,26 @@ const mapPool = async (items, limit, fn) => {
 }
 
 // Nearest mile marker to a coord via Tilequery, or null if none within radius.
-const snapMile = async ([lon, lat], { token, tileset, radius }) => {
+// Throws when the lookup itself fails, so "off trail" and "Mapbox was down" stay
+// distinguishable for callers that cache the result.
+const snapMileStrict = async ([lon, lat], { token, tileset, radius }) => {
 	const url = `https://api.mapbox.com/v4/${tileset}/tilequery/${lon},${lat}.json?radius=${radius}&limit=1&dedupe=true&access_token=${token}`
-	try {
-		const res = await fetch(url, { cache: 'no-store' })
-		if (!res.ok) return null
-		const data = await res.json()
-		const mile = data.features?.[0]?.properties?.Mile
-		return Number.isFinite(mile) ? mile : null
-	} catch {
-		return null
-	}
+	const res = await fetch(url, { cache: 'no-store' })
+	if (!res.ok) throw new Error(`Tilequery returned ${res.status}`)
+	const data = await res.json()
+	const mile = data.features?.[0]?.properties?.Mile
+	return Number.isFinite(mile) ? mile : null
 }
+
+// Lenient twin: a failed lookup reads as null (same as off trail).
+const snapMile = (coord, opts) => snapMileStrict(coord, opts).catch(() => null)
+
+// Snap an ordered coord list to mile markers, one Tilequery per coord (the API
+// has no batch form), preserving order. snapMiles never rejects; snapMilesStrict
+// rejects if any lookup fails, which is what a cache wrapper wants: a transient
+// failure must not be stored as an off-trail vertex.
+export const snapMiles = (coords, opts) => mapPool(coords, 8, c => snapMile(c, opts))
+export const snapMilesStrict = (coords, opts) => mapPool(coords, 8, c => snapMileStrict(c, opts))
 
 // Merge any list of [from, to] intervals into sorted, non-overlapping spans.
 // tolerance joins spans separated by a gap that small (a snapping seam).
@@ -184,17 +192,23 @@ const regionBreakdown = intervals =>
  *   token: string, tileset: string, radius: number, bridgeMaxMiles: number, total: number,
  *   history?: Record<string, Array<[number, number]>>,
  *   gaps?: Array<{ from: number, to: number, status: string }>, seamMiles?: number,
+ *   snap?: (coords: Array<[number, number]>, opts: { token: string, tileset: string, radius: number }) => Promise<Array<number|null>>,
  * }} opts history maps prior year -> pre-snapped covered intervals; gaps are the
  *   manually-adjudicated hitched/jumped sections (only status "complete" counts).
+ *   snap overrides how liveCoords become mile markers (the route passes a cached
+ *   wrapper); defaults to one uncached Tilequery per vertex.
  * @returns {Promise<object|null>} combined progress, or null if there's nothing to report.
  */
-export async function computePctProgress(liveCoords, { token, tileset, radius, bridgeMaxMiles, total, history = {}, gaps = [], seamMiles = 1 }) {
+export async function computePctProgress(
+	liveCoords,
+	{ token, tileset, radius, bridgeMaxMiles, total, history = {}, gaps = [], seamMiles = 1, snap = snapMiles }
+) {
 	// Snap the live 2026 track (if any) to its walked intervals.
 	let liveIntervals = []
 	let currentMile = null
 	let furthestMile = null
 	if (token && Array.isArray(liveCoords) && liveCoords.length) {
-		const miles = await mapPool(liveCoords, 8, c => snapMile(c, { token, tileset, radius }))
+		const miles = await snap(liveCoords, { token, tileset, radius })
 		const snapped = miles.filter(m => m != null)
 		if (snapped.length) {
 			liveIntervals = bridgeIntervals(miles, bridgeMaxMiles)
